@@ -1,0 +1,6 @@
+# raw APRA downloads are large (up to 70MB) and reproducible via `python ingest.py fetch`
+data/raw/
+data/super.db
+data/join_report.csv
+__pycache__/
+*.pyc

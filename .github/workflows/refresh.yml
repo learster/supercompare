@@ -1,0 +1,31 @@
+name: quarterly-data-refresh
+on:
+  schedule:
+    # APRA quarterly statistics land ~2-3 months after quarter end;
+    # run on the 5th of Mar/Jun/Sep/Dec, plus manual trigger.
+    - cron: "0 3 5 3,6,9,12 *"
+  workflow_dispatch:
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas openpyxl requests beautifulsoup4
+      - name: fetch + build
+        run: |
+          python ingest.py fetch
+          python ingest.py build
+          python ingest.py gaps
+      - name: commit refreshed data
+        run: |
+          git config user.name "supercompare-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add data/funds.json
+          git diff --cached --quiet && echo "no data change" || \
+            (git commit -m "quarterly data refresh $(date +%F)" && git push)

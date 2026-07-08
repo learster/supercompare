@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>SuperCompare — every MySuper product, one honest table</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Public+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{ --paper:#F7F6F2; --card:#FFF; --ink:#1A2420; --soft:#4A5650; --line:#DFDCD3;
+         --euca:#2F6B57; --ewash:#EAF2EE; --amber:#B4690E; --awash:#F7EEDF;
+         --red:#A63428; --rwash:#F7E7E4; }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--paper);color:var(--ink);font-family:'Public Sans',system-ui,sans-serif}
+  .wrap{max-width:1200px;margin:0 auto;padding:40px 24px 80px}
+  .brand{font:800 15px 'Bricolage Grotesque';color:var(--euca);letter-spacing:.5px}
+  h1{font:700 clamp(24px,4vw,40px) 'Bricolage Grotesque';margin:14px 0 6px;line-height:1.35}
+  .sub{color:var(--soft);font:500 14px 'Public Sans';margin-bottom:14px}
+  .yr{cursor:pointer;margin:0 3px;font:700 .55em 'Bricolage Grotesque';vertical-align:middle;
+      border-radius:8px;padding:3px 11px;border:2px solid var(--line);background:var(--card);color:var(--soft)}
+  .yr.on{border-color:var(--euca);background:var(--ewash);color:var(--euca)}
+  .money{border:none;outline:none;background:transparent;font:inherit;color:inherit;
+         border-bottom:3px solid var(--euca);padding:0 2px}
+  .bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+  .tgl{cursor:pointer;border-radius:6px;border:1.5px solid var(--line);background:var(--card);
+       color:var(--soft);font:600 13px 'Public Sans';padding:5px 10px}
+  .tgl.on{border-color:var(--euca);background:var(--ewash);color:var(--euca)}
+  .flt,select{font:600 14px 'Public Sans';padding:6px 10px;border:1.5px solid var(--line);
+       border-radius:6px;background:var(--card);color:var(--ink)}
+  select.on{border-color:var(--euca);background:var(--ewash);color:var(--euca)}
+  .tablecard{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:auto}
+  table{border-collapse:collapse;width:100%;min-width:980px}
+  th{cursor:pointer;text-align:left;padding:10px 12px;font:700 12px 'Public Sans';
+     color:var(--soft);border-bottom:2px solid var(--line);white-space:nowrap;user-select:none}
+  th.r,td.r{text-align:right}
+  th.on{color:var(--euca)}
+  td{padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr.row{cursor:pointer}
+  tr.mine{background:var(--ewash)}
+  tr.open{background:#FBFAF7}
+  .fname{font:600 14px 'Public Sans'}
+  .fprod{font:500 12px 'Public Sans';color:var(--soft)}
+  .mono{font:500 14px 'IBM Plex Mono'}
+  .monoS{font:500 11px 'Public Sans';color:var(--soft)}
+  .flag{border-radius:4px;padding:1px 6px;font:600 11px 'Public Sans';white-space:nowrap;
+        margin:0 4px 3px 0;display:inline-block}
+  .fE{background:var(--ewash);color:var(--euca)} .fA{background:var(--awash);color:var(--amber)}
+  .fR{background:var(--rwash);color:var(--red)}
+  .pos{color:var(--euca)} .neg{color:var(--red)} .dim{color:var(--soft)}
+  .expand{background:#FBFAF7}
+  .exgrid{display:flex;gap:32px;flex-wrap:wrap;align-items:flex-start;padding:4px 4px 8px}
+  .exh{font:700 12px 'Public Sans';color:var(--soft);margin-bottom:4px}
+  .exnotes{font:500 13px 'Public Sans';max-width:420px;color:var(--soft);line-height:1.55}
+  .method{margin-top:22px;font:500 13px 'Public Sans';color:var(--soft);max-width:900px;line-height:1.6}
+  .err{color:var(--red);background:var(--rwash);padding:16px;margin:16px 0;white-space:pre-wrap;
+       font:13px monospace;border-radius:8px}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">
+  <div class="brand">SUPERCOMPARE</div>
+  <div id="boot" style="font:500 15px 'Public Sans';color:var(--soft);padding:30px 0">
+    Loading fund data… if this persists, check that <code>python -m http.server 8000</code> is
+    running from your Supercompare folder and this page is open at
+    <code>http://localhost:8000/site/</code>.
+  </div>
+</div>
+<script>
+"use strict";
+/* SuperCompare — vanilla edition. No frameworks, no build, no CDN scripts.
+   METHOD: series are APRA "Net return (rep member)" quarterly returns — net of
+   investment fees & taxes, BEFORE administration fees (validated against funds'
+   published figures). Backtests deduct ONLY admin fees at the running balance. */
+
+var BAL_POINTS = [10000, 25000, 50000, 100000, 250000];
+var D = null;   /* loaded funds.json */
+var Q = 0;
+
+var S = { balance: 50000, years: 5, contrib: false, monthly: 500,
+          myId: 0, sortKey: "alpha", dir: 1, open: 0, filter: "" };
+
+/* ---------- pure helpers -------------------------------------------------- */
+function esc(s){ return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+function aud(n){ return n.toLocaleString("en-AU",{style:"currency",currency:"AUD",maximumFractionDigits:0}); }
+function audSigned(n){ return (n>=0?"+":"\u2212") + aud(Math.abs(n)); }
+function band(g){ if(g==null) return "\u2014";
+  return g>=90?"Aggressive":g>=77?"High growth":g>=60?"Growth":g>=40?"Balanced":"Conservative"; }
+function labelMismatch(f){ return f.growth!=null && /balanced/i.test(f.product) && f.growth>=77; }
+
+function interpAt(points, balance){
+  if(!points) return null;
+  for(var j=0;j<5;j++) if(points[j]==null) return null;
+  if(balance<=BAL_POINTS[0]) return points[0];
+  if(balance>=BAL_POINTS[4]) return points[4];
+  for(var i=0;i<4;i++){
+    var b0=BAL_POINTS[i], b1=BAL_POINTS[i+1];
+    if(balance>=b0 && balance<=b1)
+      return points[i]+(points[i+1]-points[i])*(balance-b0)/(b1-b0);
+  }
+  return points[4];
+}
+function trailingCoverage(s){ var n=0; for(var i=s.length-1;i>=0&&s[i]!=null;i--)n++; return n; }
+function firstAvail(s,quarters){ for(var i=0;i<s.length;i++) if(s[i]!=null) return quarters[i]; return null; }
+function feeCurve(f){
+  if(f.adminFees){ var ok=true; for(var i=0;i<5;i++) if(f.adminFees[i]==null) ok=false;
+                   if(ok) return f.adminFees; }
+  return f.fees;
+}
+
+/* ---------- simulation ---------------------------------------------------- */
+function simulate(retFund, feeFund, startBalance, years, contribQ){
+  var need=years*4, s=D.series[String(retFund.id)], bal=startBalance, path=[bal];
+  var curve=feeCurve(feeFund);
+  for(var q=Q-need;q<Q;q++){
+    if(s[q]==null) return null;                 /* coverage-honest */
+    bal += contribQ*0.85;                        /* 15% contributions tax */
+    bal *= 1 + s[q]/100;
+    var fp=interpAt(curve,bal);
+    if(fp==null) return null;
+    bal *= 1 - fp/100/4;
+    path.push(bal);
+  }
+  return {end:bal, path:path};
+}
+function backtest(f, startBalance, years, contribQ){
+  var s=D.series[String(f.id)], need=years*4, cov=trailingCoverage(s);
+  if(cov<need) return {ok:false, have:cov, from:firstAvail(s,D.quarters)};
+  var run=simulate(f,f,startBalance,years,contribQ);
+  var pure=simulate(f,f,startBalance,years,0);
+  if(!run||!pure) return {ok:false, have:cov, from:firstAvail(s,D.quarters)};
+  var pa=(Math.pow(pure.end/startBalance,1/years)-1)*100;
+  var usedInherited = !!f.chained && need > (Q - f.sinceQ);
+  return {ok:true, end:run.end, pa:pa, usedInherited:usedInherited};
+}
+/* (other − mine): perf = om−mm ; fee(admin) = oo−om ; perf+fee === overall */
+function attribution(mine, other, startBalance, years, contribQ){
+  var need=years*4;
+  if(trailingCoverage(D.series[String(mine.id)])<need) return null;
+  if(trailingCoverage(D.series[String(other.id)])<need) return null;
+  var mm=simulate(mine,mine,startBalance,years,contribQ);
+  var om=simulate(other,mine,startBalance,years,contribQ);
+  var oo=simulate(other,other,startBalance,years,contribQ);
+  if(!mm||!om||!oo) return null;
+  return {overall:oo.end-mm.end, perf:om.end-mm.end, fee:oo.end-om.end};
+}
+
+/* ---------- sparkline ------------------------------------------------------ */
+function sparkSVG(series, need){
+  var w=180,h=40, vals=series.slice(series.length-need);
+  var present=[]; for(var i=0;i<vals.length;i++) if(vals[i]!=null) present.push(vals[i]);
+  if(present.length<2) return '<span class="monoS">insufficient data</span>';
+  var min=Math.min.apply(null,present), max=Math.max.apply(null,present), rng=(max-min)||1;
+  function X(i){ return (i/(vals.length-1))*(w-4)+2; }
+  function Y(v){ return h-4-((v-min)/rng)*(h-8); }
+  var segs=[], cur=[];
+  for(var k=0;k<vals.length;k++){
+    if(vals[k]==null){ if(cur.length>1)segs.push(cur); cur=[]; }
+    else cur.push(X(k).toFixed(1)+","+Y(vals[k]).toFixed(1));
+  }
+  if(cur.length>1)segs.push(cur);
+  var lines=segs.map(function(sg){
+    return '<polyline points="'+sg.join(" ")+'" fill="none" stroke="var(--euca)" stroke-width="1.6"/>'; }).join("");
+  return '<svg width="'+w+'" height="'+h+'"><line x1="2" x2="'+(w-2)+'" y1="'+Y(0).toFixed(1)+
+         '" y2="'+Y(0).toFixed(1)+'" stroke="var(--line)" stroke-dasharray="3 3"/>'+lines+'</svg>';
+}
+
+/* ---------- rendering ------------------------------------------------------ */
+function computeRows(){
+  var filt=S.filter.trim().toLowerCase();
+  var mine=null;
+  for(var i=0;i<D.funds.length;i++) if(D.funds[i].id===S.myId) mine=D.funds[i];
+  var contribQ=S.contrib?S.monthly*3:0;
+  var rows=[];
+  for(var j=0;j<D.funds.length;j++){
+    var f=D.funds[j];
+    if(filt && (f.fund+" "+f.product).toLowerCase().indexOf(filt)<0) continue;
+    var bt=backtest(f,S.balance,S.years,contribQ);
+    var att=(mine&&mine.id!==f.id)?attribution(mine,f,S.balance,S.years,contribQ):null;
+    rows.push({f:f, bt:bt, att:att,
+      totalFeeAt:interpAt(f.fees,S.balance),
+      adminFeeAt:f.adminFees?interpAt(f.adminFees,S.balance):null});
+  }
+  function val(x){
+    switch(S.sortKey){
+      case "alpha": return (x.f.fund+x.f.product).toLowerCase();
+      case "growth": return x.f.growth==null?-1:x.f.growth;
+      case "fee": return x.totalFeeAt==null?99:x.totalFeeAt;
+      case "pa": return x.bt.ok?x.bt.pa:-999;
+      case "end": return x.bt.ok?x.bt.end:-1;
+      case "delta": return x.att?x.att.overall:-1e15;
+      default: return 0;
+    }
+  }
+  rows.sort(function(a,b){ var va=val(a),vb=val(b); return va<vb?-1:va>vb?1:0; });
+  if(S.sortKey!=="alpha" && S.dir===1) rows.reverse();
+  if(S.sortKey==="alpha" && S.dir===-1) rows.reverse();
+  return {rows:rows, mine:mine};
+}
+
+function flagsHTML(f, isMine){
+  var h="";
+  if(isMine) h+='<span class="flag fE">MY FUND</span>';
+  if(f.testFails && f.testFails.length)
+    h+='<span class="flag fR" title="Failed APRA\u2019s annual performance test">TEST FAIL</span>';
+  if(labelMismatch(f))
+    h+='<span class="flag fA" title="Called Balanced but '+f.growth.toFixed(0)+'% growth assets">LABEL\u2260MIX</span>';
+  if(f.chained)
+    h+='<span class="flag fA" title="History includes predecessor: '+esc(f.mergedFrom||"merged fund")+'">MERGED</span>';
+  if(!f.adminFees)
+    h+='<span class="flag fA" title="Admin fee split unavailable; simulation deducts total fees">FEE\u2248</span>';
+  return h;
+}
+
+function rowHTML(x, mine){
+  var f=x.f, bt=x.bt, att=x.att;
+  var isMine=mine&&mine.id===f.id, opened=S.open===f.id;
+  var h='<tr class="row'+(isMine?" mine":"")+(opened?" open":"")+'" data-id="'+f.id+'">';
+  h+='<td><div class="fname">'+esc(f.fund)+'</div><div class="fprod">'+esc(f.product)+'</div></td>';
+  h+='<td class="r mono">'+(f.growth!=null?f.growth.toFixed(0)+"%":"\u2014")+
+     '<div class="monoS">'+band(f.growth)+'</div></td>';
+  h+='<td>'+flagsHTML(f,isMine)+'</td>';
+  h+='<td class="r mono">'+(x.totalFeeAt!=null?x.totalFeeAt.toFixed(2)+"%":"\u2014")+
+     (x.adminFeeAt!=null?'<div class="monoS">admin '+x.adminFeeAt.toFixed(2)+'%</div>':"")+'</td>';
+  if(bt.ok){
+    h+='<td class="r mono '+(bt.pa>=0?"pos":"neg")+'" style="font-weight:600">'+
+       (bt.pa>=0?"+":"")+bt.pa.toFixed(2)+'%</td>';
+    h+='<td class="r mono" style="font-weight:600">'+aud(bt.end)+'</td>';
+  } else {
+    var contFrom=D.quarters[Q-bt.have] ? D.quarters[Q-bt.have].slice(0,7) : "\u2014";
+    var hasOlder=bt.from && D.quarters.indexOf(bt.from) < Q-bt.have;
+    var msg=hasOlder?"gap in APRA data; continuous since "+contFrom:"data begins "+contFrom;
+    h+='<td class="r dim" title="'+msg+'">n/a</td>';
+    h+='<td class="r monoS">'+(hasOlder?"gap \u00b7 cont. since "+contFrom:"data from "+contFrom)+'</td>';
+  }
+  if(mine){
+    if(isMine) h+='<td class="r dim">\u2014</td>';
+    else if(att){
+      h+='<td class="r"><div class="mono '+(att.overall>=0?"pos":"neg")+'" style="font-weight:700">'+
+         audSigned(att.overall)+'</div><div class="monoS">fees '+audSigned(att.fee)+
+         ' \u00b7 perf '+audSigned(att.perf)+'</div></td>';
+    } else h+='<td class="r dim">n/a</td>';
+  }
+  h+='<td class="dim">'+(opened?"\u25be":"\u25b8")+'</td></tr>';
+  if(opened){
+    var notes="";
+    if(f.chained) notes+="<div>\u2022 Includes pre-merger history from "+esc(f.mergedFrom||"a predecessor fund")+" \u2014 strategy may have changed at the merger.</div>";
+    if(bt.ok && bt.usedInherited) notes+="<div>\u2022 This window reaches into inherited predecessor history.</div>";
+    if(!bt.ok){
+      var cf=D.quarters[Q-bt.have]?D.quarters[Q-bt.have]:"\u2014";
+      var older=bt.from && D.quarters.indexOf(bt.from) < Q-bt.have;
+      notes+="<div>\u2022 Not enough continuous history for a "+S.years+"-year window: continuous data since "+esc(cf)+
+        (older?" (older history exists, but APRA\u2019s publications have a gap for this lifecycle stage around 2024)":"")+".</div>";
+    }
+    if(f.testFails && f.testFails.length) notes+="<div>\u2022 Failed APRA\u2019s annual performance test ("+esc(f.testFails.join(", "))+").</div>";
+    notes+="<div>\u2022 Returns are APRA \u201cnet return (rep member)\u201d: after investment fees and taxes, before admin fees. Simulation deducts "+(f.adminFees?"admin":"total")+" fees at your running balance.</div>";
+    var feerows="";
+    for(var i=0;i<5;i++){
+      feerows+='<div style="display:flex;gap:8px" class="mono" ><span style="width:74px">'+aud(BAL_POINTS[i])+'</span>'+
+        '<span>'+(f.fees[i]!=null?f.fees[i].toFixed(2)+"%":"\u2014")+'</span>'+
+        '<span class="pos">'+(f.adminFees&&f.adminFees[i]!=null?f.adminFees[i].toFixed(2)+"%":"")+'</span></div>';
+    }
+    h+='<tr class="expand"><td colspan="'+(mine?8:7)+'"><div class="exgrid">'+
+       '<div><div class="exh">QUARTERLY RETURNS \u2014 LAST '+S.years+' YEARS</div>'+
+       sparkSVG(D.series[String(f.id)],S.years*4)+'</div>'+
+       '<div class="exnotes"><div class="exh" style="color:var(--ink)">FEE CURVE (TOTAL / <span class="pos">ADMIN</span>, % P.A.)</div>'+feerows+'</div>'+
+       '<div class="exnotes"><div class="exh" style="color:var(--ink)">NOTES</div>'+notes+'</div>'+
+       '</div></td></tr>';
+  }
+  return h;
+}
+
+function thHTML(mine){
+  function th(k,label,right){
+    var on=S.sortKey===k;
+    return '<th class="'+(right?"r ":"")+(on?"on":"")+'" data-sort="'+k+'">'+label+
+           (on?(S.dir===1?" \u2193":" \u2191"):"")+'</th>';
+  }
+  return "<tr>"+th("alpha","Fund / product")+th("growth","Growth assets",1)+
+    "<th>Flags</th>"+th("fee","Total fees @ "+aud(S.balance),1)+
+    th("pa","Return p.a. ("+S.years+"yr)",1)+th("end","End balance",1)+
+    (mine?th("delta","vs my fund",1):"")+"<th></th></tr>";
+}
+
+function renderTable(){
+  var r=computeRows();
+  document.getElementById("thead").innerHTML=thHTML(r.mine);
+  var body="";
+  for(var i=0;i<r.rows.length;i++) body+=rowHTML(r.rows[i], r.mine);
+  document.getElementById("tbody").innerHTML=body;
+  document.getElementById("count").textContent=
+    r.rows.length+" of "+D.funds.length+" products \u00b7 data to "+D.quarters[Q-1]+
+    " \u00b7 no fund pays to appear here";
+}
+
+function shell(){
+  var opts='<option value="0">My fund is\u2026 (show cost of staying)</option>';
+  var sorted=D.funds.slice().sort(function(a,b){
+    return (a.fund+a.product).localeCompare(b.fund+b.product); });
+  for(var i=0;i<sorted.length;i++){
+    var f=sorted[i];
+    opts+='<option value="'+f.id+'">'+esc(f.fund)+" \u2014 "+esc(f.product)+"</option>";
+  }
+  var anyAdminMissing=false;
+  for(var j=0;j<D.funds.length;j++) if(!D.funds[j].adminFees) anyAdminMissing=true;
+  document.getElementById("app").innerHTML=
+  '<div class="brand">SUPERCOMPARE</div>'+
+  '<h1>If I had <span style="white-space:nowrap">$<input id="bal" class="money" value="'+
+      S.balance.toLocaleString("en-AU")+'" size="7" inputmode="numeric"></span> in super '+
+    [1,3,5,10].map(function(y){
+      return '<button class="yr'+(S.years===y?" on":"")+'" data-yr="'+y+'">'+y+'yr</button>';
+    }).join("")+
+  ' ago, where would I be today?</h1>'+
+  '<div class="sub" id="count"></div>'+
+  '<div class="bar">'+
+    '<button id="ctgl" class="tgl'+(S.contrib?" on":"")+'">+ monthly contributions</button>'+
+    '<span id="cwrap" style="display:'+(S.contrib?"inline":"none")+';font:600 14px \'Public Sans\'">'+
+      '$<input id="mon" class="money" style="border-bottom-color:var(--amber)" value="'+
+      S.monthly.toLocaleString("en-AU")+'" size="5" inputmode="numeric"> /month (concessional, 15% tax applied)</span>'+
+    '<span style="flex:1"></span>'+
+    '<input id="flt" class="flt" placeholder="filter funds\u2026" style="min-width:200px">'+
+    '<select id="mysel" style="max-width:340px">'+opts+'</select>'+
+  '</div>'+
+  '<div class="tablecard"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>'+
+  '<div class="method"><b style="color:var(--ink)">How this works.</b> Source data: APRA Quarterly '+
+  'MySuper statistics (Sep\u00a02013\u2013Sep\u00a02023), APRA Quarterly Superannuation Product '+
+  'Statistics (Dec\u00a02023 onward; the Dec-2023\u2013Dec-2024 quarters use APRA\u2019s '+
+  'comparison-basis return), and the MySuper Comparable Product Performance publication (fees, '+
+  'growth allocation, performance test). Returns are net of investment fees and taxes, before '+
+  'administration fees; back-tests deduct administration fees at your running balance'+
+  (anyAdminMissing?' (total fees where the admin split is unavailable, flagged FEE\u2248)':'')+'. '+
+  '\u201cvs my fund\u201d splits the gap into an admin-fee effect and a performance effect (which '+
+  'includes investment-fee differences); the two sum exactly. Default order is alphabetical \u2014 '+
+  'we don\u2019t rank. Past performance is not a reliable indicator of future performance. This is '+
+  'factual information, not financial advice. Data as of '+esc(D.asOf)+'. Nothing here is sponsored.</div>';
+
+  /* ---- listeners ---- */
+  document.getElementById("bal").addEventListener("input",function(e){
+    var n=parseInt(e.target.value.replace(/[^0-9]/g,""),10);
+    S.balance=isNaN(n)?0:n;
+    e.target.value=S.balance.toLocaleString("en-AU");
+    renderTable();
+  });
+  document.getElementById("mon").addEventListener("input",function(e){
+    var n=parseInt(e.target.value.replace(/[^0-9]/g,""),10);
+    S.monthly=isNaN(n)?0:n; e.target.value=S.monthly.toLocaleString("en-AU");
+    renderTable();
+  });
+  document.getElementById("ctgl").addEventListener("click",function(){
+    S.contrib=!S.contrib;
+    this.classList.toggle("on",S.contrib);
+    document.getElementById("cwrap").style.display=S.contrib?"inline":"none";
+    renderTable();
+  });
+  document.getElementById("flt").addEventListener("input",function(e){
+    S.filter=e.target.value; renderTable();
+  });
+  document.getElementById("mysel").addEventListener("change",function(e){
+    S.myId=parseInt(e.target.value,10)||0;
+    this.classList.toggle("on",!!S.myId);
+    renderTable();
+  });
+  document.getElementById("app").addEventListener("click",function(e){
+    var yr=e.target.closest("button.yr");
+    if(yr){ S.years=parseInt(yr.getAttribute("data-yr"),10);
+      var bs=document.querySelectorAll("button.yr");
+      for(var i=0;i<bs.length;i++) bs[i].classList.toggle("on",parseInt(bs[i].getAttribute("data-yr"),10)===S.years);
+      renderTable(); return; }
+    var th=e.target.closest("th[data-sort]");
+    if(th){ var k=th.getAttribute("data-sort");
+      if(S.sortKey===k) S.dir=-S.dir; else { S.sortKey=k; S.dir=1; }
+      renderTable(); return; }
+    var tr=e.target.closest("tr.row");
+    if(tr){ var id=parseInt(tr.getAttribute("data-id"),10);
+      S.open=(S.open===id)?0:id; renderTable(); }
+  });
+  renderTable();
+}
+
+function fail(msg){
+  var app=document.getElementById("app");
+  var d=document.createElement("div"); d.className="err"; d.textContent=msg;
+  app.appendChild(d);
+}
+
+function boot(){
+  window.addEventListener("error",function(e){
+    fail("ERROR: "+(e.message||e.type)+(e.filename?"\n"+e.filename+":"+e.lineno:"")); },true);
+  var bust = "?v=" + Date.now();   /* defeat browser heuristic caching of the data file */
+  fetch("../data/funds.json" + bust)
+    .then(function(r){ if(!r.ok) throw new Error("funds.json HTTP "+r.status); return r.json(); })
+    .catch(function(){ return fetch("./funds.json" + bust).then(function(r){
+        if(!r.ok) throw new Error("funds.json not found at ../data/ or ./ (HTTP "+r.status+")");
+        return r.json(); }); })
+    .then(function(data){ D=data; Q=D.quarters.length; shell(); })
+    .catch(function(e){ fail("Could not load fund data: "+e.message+
+      "\n\nCheck: server running from the Supercompare folder (the one containing data\\funds.json), "+
+      "page opened at http://localhost:8000/site/"); });
+}
+if (typeof document!=="undefined" && document.getElementById) boot();
+</script>
+</body>
+</html>

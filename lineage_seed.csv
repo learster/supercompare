@@ -1,0 +1,25 @@
+predecessor_fund,successor_fund,event_date,event_type,history_treatment,notes
+QSuper,Australian Retirement Trust,2022-02-28,merger,caveat,"Sunsuper+QSuper merged into ART; QSuper strategy retained as separate accumulation account initially — VERIFY per-product treatment"
+Sunsuper,Australian Retirement Trust,2022-02-28,merger,chain,"ART Super Savings is the continuation of Sunsuper for Life; widely treated as continuous"
+First State Super,Aware Super,2020-09-01,rename,chain,"Rename only (First State Super -> Aware Super); returns series continuous"
+VicSuper,Aware Super,2020-07-01,merger,caveat,VicSuper SFT into Aware
+WA Super,Aware Super,2020-12-01,merger,caveat,
+MTAA Super,Spirit Super,2021-04-01,merger,caveat,MTAA+Tasplan formed Spirit Super
+Tasplan,Spirit Super,2021-04-01,merger,caveat,
+Spirit Super,CareSuper,2024-11-01,merger,caveat,"Spirit+CareSuper merged; CareSuper name retained — VERIFY effective date"
+Media Super,Cbus,2022-04-01,merger,caveat,
+EISS Super,Cbus,2023-05-01,merger,caveat,
+LUCRF Super,AustralianSuper,2022-06-01,merger,caveat,
+Club Plus Super,AustralianSuper,2021-12-01,merger,caveat,
+Christian Super,Australian Ethical Super,2022-11-01,merger,caveat,
+Statewide Super,Hostplus,2022-04-01,merger,caveat,
+Intrust Super,Hostplus,2021-11-01,merger,caveat,
+Maritime Super,Hostplus,2023-04-01,merger,caveat,"Investments pooled from 2021; full transfer later — VERIFY date"
+BT Super,Mercer Super Trust,2023-04-01,merger,caveat,BT personal/corporate super SFT to Mercer
+LGIAsuper,Brighter Super,2022-07-01,rename,chain,"LGIAsuper (post Energy Super merger) rebranded Brighter Super"
+Energy Super,Brighter Super,2021-07-01,merger,caveat,Energy Super merged with LGIAsuper pre-rebrand
+Suncorp Super,Brighter Super,2022-04-01,merger,caveat,Suncorp's super business acquired by LGIAsuper/Brighter
+Kinetic Super,Australian Retirement Trust,2018-05-01,merger,caveat,Kinetic merged into Sunsuper which became ART
+AustSafe Super,Australian Retirement Trust,2019-03-01,merger,caveat,AustSafe merged into Sunsuper which became ART
+QIEC Super,NGS Super,2019-05-01,merger,caveat,
+Active Super,Vision Super,2025-03-01,merger,caveat,"VERIFY completion date and surviving brand"
